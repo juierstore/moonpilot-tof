@@ -203,7 +203,7 @@ index 0000000000..3b91174bbe
 +++ b/boards/moonpilot/tof/firmware.prototype
 @@ -0,0 +1,13 @@
 +{
-+    "board_id": 1099,
++    "board_id": 23001,
 +    "magic": "PX4FWv1",
 +    "description": "Firmware for the MoonPilot flight controller (STM32H743VIH6 + TOFSense-MS)",
 +    "image": "",
