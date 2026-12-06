@@ -197,12 +197,16 @@ int TOFSenseMS::init()
 
 	if (_fd < 0) {
 		PX4_ERR("instance %u: open %s failed (%d)", _instance, _port, errno);
+		mavlink_log_critical(&_mavlink_log_pub, "tof_sense_ms %u: open %s failed (%d)",
+				     static_cast<unsigned>(_instance), _port, errno);
 		return PX4_ERROR;
 	}
 
 	if (configure_uart() != PX4_OK) {
 		::close(_fd);
 		_fd = -1;
+		mavlink_log_critical(&_mavlink_log_pub, "tof_sense_ms %u: %s not usable",
+				     static_cast<unsigned>(_instance), _port);
 		return PX4_ERROR;
 	}
 
@@ -219,6 +223,9 @@ int TOFSenseMS::init()
 	_last_rate_frames = 0;
 
 	start();
+
+	mavlink_log_info(&_mavlink_log_pub, "tof_sense_ms %u: %s @ %" PRIu32 " 8N1, rot %u",
+			 static_cast<unsigned>(_instance), _port, _baud, static_cast<unsigned>(_rotation));
 
 	return PX4_OK;
 }
@@ -282,6 +289,8 @@ void TOFSenseMS::check_link_timeout(const hrt_abstime &timestamp)
 
 			PX4_WARN("instance %u: no valid frame on %s for %" PRIu32 " ms (check baudrate and wiring)",
 				 _instance, _port, static_cast<uint32_t>((timestamp - _last_valid_frame) / 1000));
+			mavlink_log_critical(&_mavlink_log_pub, "tof_sense_ms %u: no frame on %s (baud/wiring?)",
+					     static_cast<unsigned>(_instance), _port);
 
 			// A stale partial frame must not be prepended to the next valid frame.
 			_parser.reset();
@@ -405,6 +414,12 @@ void TOFSenseMS::handle_frame(const hrt_abstime &timestamp)
 {
 	_timeout_active = false;
 	_last_valid_frame = timestamp;
+
+	if (!_first_frame_reported) {
+		_first_frame_reported = true;
+		mavlink_log_info(&_mavlink_log_pub, "tof_sense_ms %u: first frame (%u zones) on %s",
+				 static_cast<unsigned>(_instance), static_cast<unsigned>(_frame.pixel_count), _port);
+	}
 
 	const uint32_t frame_count = _parser.frames();
 

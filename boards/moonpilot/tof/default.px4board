@@ -1,5 +1,10 @@
 CONFIG_BOARD_TOOLCHAIN="arm-none-eabi"
 CONFIG_BOARD_ARCHITECTURE="cortex-m7"
+# Parameter storage. Without this the generated rc.filepaths falls back to
+# /fs/mtd_params, but this board has no MTD parameter partition, so every
+# parameter change is lost on reboot. The vendor board stores them on the SD
+# card, use the same path so the existing file is picked up.
+CONFIG_BOARD_PARAM_FILE="/fs/microsd/parameters"
 # Serial ports of the MoonPilot H743VI board, taken from the vendor
 # peripheral table (大小姐px4固件外设表.docx):
 #

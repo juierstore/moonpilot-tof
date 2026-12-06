@@ -51,10 +51,13 @@
 #include <drivers/drv_sensor.h>
 #include <lib/perf/perf_counter.h>
 #include <lib/drivers/rangefinder/PX4Rangefinder.hpp>
+#include <lib/systemlib/mavlink_log.h>
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <uORB/topics/distance_sensor.h>
+#include <uORB/topics/mavlink_log.h>
+#include <uORB/uORB.h>
 
 #include "tof_sense_ms_parser.h"
 
@@ -113,6 +116,10 @@ private:
 
 	PX4Rangefinder _px4_rangefinder;
 
+	// Broadcast the driver state on the MAVLink links (QGC "Messages"), so a
+	// failure to open the port or a silent sensor is visible without a shell.
+	orb_advert_t _mavlink_log_pub{nullptr};
+
 	tof_sense_ms::Parser _parser;
 	tof_sense_ms::Frame _frame;
 
@@ -129,6 +136,7 @@ private:
 	int _fd{-1};
 
 	hrt_abstime _last_valid_frame{0};
+	bool _first_frame_reported{false};
 	hrt_abstime _last_rate_time{0};
 	uint32_t _last_rate_frames{0};
 	uint32_t _frame_rate{0};
