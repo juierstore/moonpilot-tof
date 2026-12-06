@@ -1,4 +1,4 @@
-# moonpilot-tof — Nooploop TOFSense 串口测距驱动（PX4 v1.18+）
+# moonpilot-tof — Nooploop TOFSense 串口测距驱动（PX4 v1.17 / v1.18）
 
 把 Nooploop **TOFSense / TOFSense-M / TOFSense-MS**（NLink 协议）测距模块接入
 PX4，输出标准 `distance_sensor` uORB 话题，供 EKF2 做定高/地形融合，也可供
@@ -20,10 +20,9 @@ QGC 选逻辑串口 (SENS_TOFMS_CFG) → 重启 → rc.serial 自动拉起驱动
 |---|---|
 | 协议解析层 | 纯 C++，无 PX4 依赖，可在 PC 上独立编译 |
 | PC 端单元测试 | **77 checks, 0 failures**（含厂商 400 字节参考帧、单点帧、4×4/8×8、残帧重同步、校验和错误、缓冲越界） |
-| 飞控固件编译 | `corvon_743v2_default` **编译通过**（驱动 + `UXRCE_DDS_CLIENT`） |
-| Flash 占用 | 1,693,736 B / 1,792 KB = **92.30%**（image_maxsize 1,835,008 B） |
-| RAM 占用 | AXI_SRAM 69,144 B / 512 KB = **13.19%** |
-| QGC 串口选择 | 标准 `SENS_TOFMS_CFG` 下拉框（TELEM 1/2/3、SERIAL 4、GPS 1、UART 6 等） |
+| 飞控固件编译 | `moonpilot_tof_default`（PX4 **v1.17.0**）与 `corvon_743v2_default` 编译通过 |
+| QGC 串口选择 | 标准 `SENS_TOFMS_CFG` 下拉框，**6 个物理串口全可选**（GPS 1/2、TELEM 2/3/4、RC） |
+| 机型 | `4002_moonpilot-tof-dxj`（QGC 机型列表 "MoonPilot TOF DXJ"） |
 | 多实例 | 2 路（`SENS_TOFMS_CFG` / `SENS_TOFMS_CFG2`），状态/统计/参数隔离 |
 | SITL 运行验证 | 双实例 1.234 m / 3.000 m 同时发布，`orientation` 25 / 0，10 Hz、0 错误；无效区、校验和错误、超时计数均验证通过，详见 [SITL_TESTS.md](docs/SITL_TESTS.md) |
 
@@ -42,6 +41,18 @@ QGC 选逻辑串口 (SENS_TOFMS_CFG) → 重启 → rc.serial 自动拉起驱动
 | 解析器与驱动混在一起 | `tof_sense_ms_parser.{h,cpp}` 纯 C++，`test/` 下 77 项检查 |
 | 无多实例 | `SENS_TOFMS_CFG2` + `SENS_TOFMS_ROT2`/`AGG2`，支持朝下定高 + 朝前测障 |
 
+### 2.1 板级修复（`moonpilot/tof`，本次提交）
+
+v1 的 MoonPilot 板只声明了一个逻辑串口，而且标错了物理口，这才是"串口只能选
+UART2 / UART4"的真正原因：
+
+| 问题 | 修复 |
+|---|---|
+| `default.px4board` 只有 `CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS3"`，但按外设表 `ttyS3` 是 UART4/TEL2，GPS1 应该是 `ttyS2` | 按 `大小姐px4固件外设表.docx` 声明 6 路：GPS2=`ttyS1`、GPS1=`ttyS2`、TEL2=`ttyS3`、TEL3=`ttyS5`、TEL4=`ttyS6`、RC=`ttyS4`（USART1 是 nsh console，故意不打标签） |
+| `rc.board_sensors` 里 `if param compare TOFMS_CFG 1/2` 硬编码 `/dev/ttyS1`、`/dev/ttyS3`，而新驱动已经没有 `TOFMS_CFG` 参数 | 删除该分支，驱动统一由 `rc.serial` 按 `SENS_TOFMS_CFG` 启动，避免同一 UART 被打开两次 |
+| 没有机型，TOF 参数只能手填 | 新增 `4002_moonpilot-tof-dxj`：四轴 X + `SENS_TOFMS_CFG=202` + `SER_GPS2_BAUD=921600` + `EKF2_RNG_CTRL=1` |
+| 整板文件只放在 `extras/`，要靠手工拷贝 | 移到 `boards/moonpilot/tof/`，`tools/apply_to_px4.py --board moonpilot/tof` 一键安装 |
+
 ---
 
 ## 3. 仓库结构
@@ -59,10 +70,13 @@ test/
   Makefile             make test
   sitl/                SITL 虚拟串口喂帧 + 双实例冒烟测试
 boards/
-  corvon/743v2/        板级集成片段（default.px4board / rc.board_defaults）
+  moonpilot/tof/       完整板级目标（STM32H743VI，7 路 UART、双 ICM42688P）
+  corvon/743v2/        已有上游板的集成片段（default.px4board / rc.board_defaults）
   px4/sitl/tof.px4board  SITL 变体
+ROMFS/px4fmu_common/init.d/airframes/
+  4002_moonpilot-tof-dxj  机型：四轴 X + TOFSense 默认参数 + EKF2 定高
 tools/
-  apply_to_px4.py      幂等安装：拷驱动 + 注册 devtype + 板级片段
+  apply_to_px4.py      幂等安装：拷驱动 + 注册 devtype + 整板/机型安装
   gen_sample_frame.py  从厂商页面重新抓取参考帧
 docs/
   QGC_SETUP.md         QGC 配置 + EKF2 + 排障清单
@@ -73,7 +87,7 @@ docs/
   SITL_TESTS.md        SITL 双实例运行结果
 extras/moonpilot/      历史 MoonPilot 板级目标（可选，驱动不依赖）
 patches/
-  tof_sense_ms.patch   相对 PX4 v1.18 基线（ae5ebc8a80）的完整补丁
+  tof_sense_ms.patch   相对 PX4 v1.17.0（d6f12ad1c4）的完整补丁
   corvon_743v2_tof.patch  板级启用补丁
 ```
 
@@ -88,23 +102,33 @@ git clone https://github.com/juierstore/moonpilot-tof.git
 cd moonpilot-tof
 python3 tools/apply_to_px4.py \
     --px4-root ~/px4/PX4-Autopilot \
-    --board corvon/743v2
+    --board moonpilot/tof \
+    --airframe 4002_moonpilot-tof-dxj
+```
+
+其它板（已在上游 PX4 里的板，例如 corvon/743v2）用叠加方式：
+
+```bash
+python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot --board corvon/743v2
 ```
 
 脚本会：
 
 1. 复制 `src/drivers/distance_sensor/tof_sense_ms/`；
 2. 在 `src/drivers/drv_sensor.h` 注册 `DRV_DIST_DEVTYPE_TOFMS 0x9D`；
-3. 在 `boards/corvon/743v2/default.px4board` 打开驱动；
-4. 在 `boards/corvon/743v2/init/rc.board_defaults` 追加 TOF 与 CM5 默认参数。
+3. `--board moonpilot/tof`：安装整块 `boards/moonpilot/tof/`；
+   `--board corvon/743v2`：追加上游板的 `default.px4board` 与 `rc.board_defaults`；
+4. `--airframe`：把机型脚本装进 `ROMFS/px4fmu_common/init.d/airframes/` 并注册到
+   `CMakeLists.txt`。
 
 检查安装：
 
 ```bash
-python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot --board corvon/743v2 --check
+python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot \
+    --board moonpilot/tof --airframe 4002_moonpilot-tof-dxj --check
 ```
 
-也可以直接用补丁（相对 PX4 v1.18 基线生成，已 `git apply --check` 验证）：
+也可以直接用补丁（相对 PX4 v1.17.0 基线生成，已 `git apply --check` 验证）：
 
 ```bash
 cd ~/px4/PX4-Autopilot
@@ -116,15 +140,17 @@ git apply /path/to/moonpilot-tof/patches/corvon_743v2_tof.patch
 
 ```bash
 cd ~/px4/PX4-Autopilot
-make corvon_743v2_default -j"$(nproc)"
+make moonpilot_tof_default -j"$(nproc)"
 ```
 
-产物：`build/corvon_743v2_default/corvon_743v2_default.px4`。
+产物：`build/moonpilot_tof_default/moonpilot_tof_default.px4`。
+在 QGC 里选机型 **MoonPilot TOF DXJ**（`SYS_AUTOSTART = 4002`）后重启，
+`SENS_TOFMS_CFG` 默认已经是 `202`（GPS 2 → `/dev/ttyS1`，USART2 RX / PD6）。
 
 ### 4.3 烧录 + QGC 配置
 
 1. QGC → 固件 → 选择 `.px4` 文件；
-2. QGC → Parameters → `SENS_TOFMS_CFG` 选择实际串口（示例板默认 `TELEM 3`）；
+2. QGC → Parameters → `SENS_TOFMS_CFG` 选择实际串口（MoonPilot 机型默认 `GPS 2` = 202）；
 3. 确认所选端口 `SER_xxx_BAUD = 921600`；
 4. 重启飞控；
 5. MAVLink Console：
@@ -150,7 +176,7 @@ make test
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `SENS_TOFMS_CFG` | Disabled | 实例 0 的逻辑串口（101 TELEM1 / 102 TELEM2 / 103 TELEM3 / 104 SERIAL4 / 201 GPS1 / 6 UART6） |
+| `SENS_TOFMS_CFG` | Disabled（板级）/ `202`（机型） | 实例 0 的逻辑串口（101 TELEM1 / 102 TELEM2 / 103 TELEM3 / 104 SERIAL4 / 201 GPS1 / 202 GPS2 / 300 RC / 6 UART6） |
 | `SENS_TOFMS_CFG2` | Disabled | 可选实例 1 |
 | `SENS_TOFMS_ROT` / `ROT2` | 25 | 安装方向（25 朝下、0 朝前） |
 | `SENS_TOFMS_AGG` / `AGG2` | 0 | 0 中心区均值 / 1 全图中位数 / 2 全图均值 |

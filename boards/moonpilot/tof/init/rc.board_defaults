@@ -1,0 +1,18 @@
+#!/bin/sh
+#
+# board specific defaults - MoonPilot (STM32H743VI)
+#------------------------------------------------------------------------------
+#
+# The Nooploop TOFSense driver is started by the auto generated rc.serial
+# script from the standard serial configuration parameter SENS_TOFMS_CFG.
+# These defaults make the dedicated moonpilot_tof_default firmware useful
+# without first selecting an airframe; the 4002_moonpilot-tof-dxj airframe
+# sets the same values together with the EKF2 parameters.
+#
+#   SENS_TOFMS_CFG 202 = GPS 2 = USART2 = /dev/ttyS1 (RX PD6, U11 pin 6)
+#
+# The sensor default baudrate is 921600 8N1, so the matching SER_<port>_BAUD
+# has to be changed from its 57600 default as well.
+#
+param set-default SENS_TOFMS_CFG 202
+param set-default SER_GPS2_BAUD 921600

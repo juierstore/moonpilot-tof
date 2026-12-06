@@ -3,12 +3,24 @@
 
 The repository mirrors the PX4 source layout, so installing it is a copy of
 ``src/drivers/distance_sensor/tof_sense_ms`` plus a one line device type
-registration. Optionally the corvon_743v2 board integration and the SITL
-board variant are applied as well.
+registration. Optionally a board integration (``--board``) and an airframe
+(``--airframe``) are applied as well.
+
+Two board integration styles are supported:
+
+* **full board target** - the repository carries the complete directory
+  (``boards/<board>/`` with ``default.px4board``, ``nuttx-config/`` and
+  ``src/``), for boards that do not exist upstream (``moonpilot/tof``). The
+  whole directory is copied.
+* **overlay** - the repository carries only ``default.px4board.append`` and
+  ``init/rc.board_defaults.append``, for boards that already exist upstream
+  (``corvon/743v2``). The lines are appended idempotently.
 
 Examples
 --------
     python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot
+    python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot \\
+        --board moonpilot/tof --airframe 4002_moonpilot-tof-dxj
     python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot --board corvon/743v2
     python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot --sitl
     python3 tools/apply_to_px4.py --px4-root ~/px4/PX4-Autopilot --check
@@ -27,6 +39,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DRIVER_REL = Path("src/drivers/distance_sensor/tof_sense_ms")
 DEVTYPE_LINE = "#define DRV_DIST_DEVTYPE_TOFMS         0x9D"
 DEVTYPE_ANCHOR = "DRV_DIST_DEVTYPE_GY_US42"
+
+AIRFRAME_REL = Path("ROMFS/px4fmu_common/init.d/airframes")
+AIRFRAME_CMAKE = AIRFRAME_REL / "CMakeLists.txt"
+AIRFRAME_ANCHOR = "\t\t4001_quad_x\n"
 
 
 def fail(message: str) -> None:
@@ -146,6 +162,61 @@ def append_rc_defaults(px4_root: Path, board: str) -> None:
 	print(f"{target.relative_to(px4_root)}: added TOFSense / uXRCE-DDS defaults")
 
 
+def install_board(px4_root: Path, board: str) -> None:
+	"""Install a board integration.
+
+	A directory in the repository that contains ``nuttx-config/`` is a complete
+	board target and is copied as is. Otherwise only the ``.append`` snippets
+	are merged into an existing upstream board.
+	"""
+	source = REPO_ROOT / "boards" / board
+
+	if not source.is_dir():
+		fail(f"board integration not found: {source}")
+
+	if (source / "nuttx-config").is_dir():
+		target = px4_root / "boards" / board
+
+		if target.exists():
+			shutil.rmtree(target)
+
+		shutil.copytree(source, target)
+		print(f"board: installed boards/{board} (full board target)")
+		return
+
+	append_config_lines(px4_root, board)
+	append_rc_defaults(px4_root, board)
+
+
+def install_airframe(px4_root: Path, name: str) -> None:
+	"""Copy an airframe file and register it in the ROMFS CMakeLists."""
+	source = REPO_ROOT / AIRFRAME_REL / name
+	if not source.is_file():
+		fail(f"airframe not found: {source}")
+
+	target = px4_root / AIRFRAME_REL / name
+	target.parent.mkdir(parents=True, exist_ok=True)
+	shutil.copyfile(source, target)
+	print(f"{AIRFRAME_REL / name}: installed")
+
+	cmake = px4_root / AIRFRAME_CMAKE
+	if not cmake.is_file():
+		fail(f"not a PX4 tree, missing {cmake}")
+
+	text = read(cmake)
+
+	if f"\t\t{name}\n" in text:
+		print(f"{AIRFRAME_CMAKE}: {name} already registered")
+		return
+
+	if AIRFRAME_ANCHOR not in text:
+		fail(f"could not find {AIRFRAME_ANCHOR.strip()} in {cmake}")
+
+	text = text.replace(AIRFRAME_ANCHOR, AIRFRAME_ANCHOR + f"\t\t{name}\n", 1)
+	write(cmake, text)
+	print(f"{AIRFRAME_CMAKE}: registered {name}")
+
+
 def install_sitl(px4_root: Path) -> None:
 	source = REPO_ROOT / "boards" / "px4" / "sitl" / "tof.px4board"
 	target = px4_root / "boards" / "px4" / "sitl" / "tof.px4board"
@@ -160,7 +231,7 @@ def install_sitl(px4_root: Path) -> None:
 	print(f"boards/px4/sitl/tof.px4board: installed ({target})")
 
 
-def check(px4_root: Path, board: str | None) -> int:
+def check(px4_root: Path, board: str | None, airframes: list[str]) -> int:
 	problems = 0
 
 	driver = px4_root / DRIVER_REL
@@ -190,10 +261,35 @@ def check(px4_root: Path, board: str | None) -> int:
 			print(f"{board}: driver NOT enabled in default.px4board")
 			problems += 1
 
+		if board_config.is_file():
+			port_count = sum(1 for line in read(board_config).splitlines()
+					 if line.startswith("CONFIG_BOARD_SERIAL_"))
+			print(f"{board}: {port_count} serial port(s) declared in default.px4board")
+
+			if port_count < 2:
+				print(f"{board}: only one serial port declared, the SENS_TOFMS_CFG "
+				      "dropdown will be almost empty")
+				problems += 1
+
 		if rc_defaults.is_file() and "# >>> tof_sense_ms >>>" in read(rc_defaults):
 			print(f"{board}: TOFSense defaults present in rc.board_defaults")
 		else:
-			print(f"{board}: TOFSense defaults MISSING in rc.board_defaults")
+			print(f"{board}: no rc.board_defaults overlay (expected for a full board target)")
+
+	for name in airframes:
+		airframe = px4_root / AIRFRAME_REL / name
+		cmake = px4_root / AIRFRAME_CMAKE
+
+		if airframe.is_file():
+			print(f"airframe: {name} present")
+		else:
+			print(f"airframe: {name} MISSING")
+			problems += 1
+
+		if cmake.is_file() and f"\t\t{name}\n" in read(cmake):
+			print(f"airframe: {name} registered in ROMFS CMakeLists")
+		else:
+			print(f"airframe: {name} NOT registered in ROMFS CMakeLists")
 			problems += 1
 
 	return 1 if problems else 0
@@ -205,7 +301,11 @@ def main() -> int:
 	parser.add_argument("--px4-root", type=Path, required=True,
 			    help="path to the PX4-Autopilot source tree")
 	parser.add_argument("--board", action="append", default=[],
-			    help="board integration to apply, e.g. corvon/743v2 (can be repeated)")
+			    help="board integration to apply, e.g. moonpilot/tof or corvon/743v2 "
+				 "(can be repeated)")
+	parser.add_argument("--airframe", action="append", default=[],
+			    help="airframe file to install and register, e.g. "
+				 "4002_moonpilot-tof-dxj (can be repeated)")
 	parser.add_argument("--sitl", action="store_true",
 			    help="install the boards/px4/sitl/tof.px4board variant")
 	parser.add_argument("--check", action="store_true",
@@ -219,21 +319,23 @@ def main() -> int:
 
 	if args.check:
 		board = args.board[0] if args.board else None
-		return check(px4_root, board)
+		return check(px4_root, board, args.airframe)
 
 	install_driver(px4_root)
 	register_device_type(px4_root)
 
 	for board in args.board:
-		append_config_lines(px4_root, board)
-		append_rc_defaults(px4_root, board)
+		install_board(px4_root, board)
+
+	for airframe in args.airframe:
+		install_airframe(px4_root, airframe)
 
 	if args.sitl:
 		install_sitl(px4_root)
 
 	print("\nDone. Build with:")
 	print(f"  cd {px4_root}")
-	print("  make corvon_743v2_default -j$(nproc)   # or your board target")
+	print("  make moonpilot_tof_default -j$(nproc)   # or your board target")
 
 	return 0
 

@@ -1,24 +1,37 @@
-# extras/moonpilot — 历史 MoonPilot 板级目标（可选）
+# extras/moonpilot — MoonPilot H743VI 硬件参考资料
 
-这里保留 v1 仓库里的 MoonPilot（STM32H743VI, `boards/moonpilot/tof`）板级
-文件和机架 `4002_moonpilot-juier`，仅作历史参考。
-
-**新驱动不依赖这个目录。** `tof_sense_ms` 已经与板级解耦，任何在
-`default.px4board` 里声明了 `CONFIG_BOARD_SERIAL_*` 的 PX4 板都能直接使用
-`SENS_TOFMS_CFG` 在 QGC 里选串口。MoonPilot 板只有 GPS1（`/dev/ttyS3`）在标准
-串口表里，UART2 RX（`/dev/ttyS1`）需要先声明为 `CONFIG_BOARD_SERIAL_TEL1`
-才能在 QGC 下拉框里出现；否则只能用命令行临时启动，见
-`board/rc.board_sensors` 里的说明。
-
-目录内容：
+这里放 MoonPilot（STM32H743VI）飞控的硬件资料，**不含代码**：
 
 ```
-board/                       boards/moonpilot/tof/ 的板级文件
-airframes/4002_moonpilot-juier
-moonpilot_px4_pinmap.md      引脚对照表
-moonpilot_px4_pinmap.xlsx
+moonpilot_px4_pinmap.md      引脚对照表（UART / SPI / I2C / ADC / PWM）
+moonpilot_px4_pinmap.xlsx    同一份表的 Excel 版
 ```
 
-使用方式（可选）：把 `board/` 拷成 `<PX4>/boards/moonpilot/tof/`，把机架文件
-拷进 `<PX4>/ROMFS/px4fmu_common/init.d/airframes/` 并注册到该目录的
-`CMakeLists.txt`。该板级目标未在 PX4 v1.18 上重新验证。
+板级目标和机型已经移出 `extras/`，改成和 PX4 源码树同构的标准路径，
+由 `tools/apply_to_px4.py` 直接安装：
+
+| 内容 | 仓库路径 | 安装到 |
+|---|---|---|
+| 板级目标 `moonpilot/tof` | `boards/moonpilot/tof/` | `<PX4>/boards/moonpilot/tof/` |
+| 机型 `MoonPilot TOF DXJ` | `ROMFS/px4fmu_common/init.d/airframes/4002_moonpilot-tof-dxj` | `<PX4>/ROMFS/px4fmu_common/init.d/airframes/` |
+
+```bash
+python3 tools/apply_to_px4.py \
+    --px4-root ~/px4/PX4-Autopilot \
+    --board moonpilot/tof \
+    --airframe 4002_moonpilot-tof-dxj
+```
+
+## 板级串口（来自 `大小姐px4固件外设表.docx`）
+
+| UART | 设备节点 | 功能 | 逻辑串口 | SENS_TOFMS_CFG |
+|---|---|---|---|---|
+| USART1 | `/dev/ttyS0` | TEL1 + nsh console + bootloader | *保留，不参与 serial_config* | — |
+| USART2 | `/dev/ttyS1` | GPS2（PD5/PD6，U11.6） | GPS 2 | 202 |
+| USART3 | `/dev/ttyS2` | GPS1（PD8/PD9） | GPS 1 | 201 |
+| UART4 | `/dev/ttyS3` | TEL2（PB9/PB8，U11.3/4） | TELEM 2 | 102 |
+| USART6 | `/dev/ttyS4` | RC 输入（PC6/PC7，U15） | Radio Controller | 300 |
+| UART7 | `/dev/ttyS5` | TEL3（PE8/PE7，带 RTS/CTS） | TELEM 3 | 103 |
+| UART8 | `/dev/ttyS6` | TEL4（PE1/PE0） | TELEM/SERIAL 4 | 104 |
+
+TOFSense 只需要 RX（传感器 → 飞控），默认接 USART2 RX（PD6），即 `SENS_TOFMS_CFG = 202`。

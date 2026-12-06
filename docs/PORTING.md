@@ -35,7 +35,7 @@ cp -r src/drivers/distance_sensor/tof_sense_ms \
 #define DRV_DIST_DEVTYPE_TOFMS         0x9D
 ```
 
-> `0x9D` 在 PX4 v1.18 未被占用；换版本时先查重：
+> `0x9D` 在 PX4 v1.17.0 / v1.18 均未被占用；换版本时先查重：
 > `grep -n 'DRV_DIST_DEVTYPE' src/drivers/drv_sensor.h | sort -t x -k2`。
 
 ### A.2 打开驱动

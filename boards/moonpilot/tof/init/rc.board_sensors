@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# board specific sensors init - MoonPilot (STM32H743VI)
+#------------------------------------------------------------------------------
+
+board_adc start
+
+# Internal SPI bus 1: ICM-42688-P #1 (U2), CS PC15, DRDY PB2
+icm42688p -R 12 -b 1 -s start
+
+# Internal SPI bus 4: ICM-42688-P #2 (U3), CS PE11, DRDY PE15
+icm42688p -R 12 -b 4 -s start
+
+# Internal barometer on I2C2 (0x76)
+dps310 -I start -a 118
+
+# Internal magnetometer on I2C2 (0x0E = 14)
+ist8310 -I start -a 14
+
+# Nooploop TOFSense rangefinder
+#
+# Nothing to do here: the driver is board independent and is started from the
+# auto generated rc.serial script, using the standard serial configuration
+# parameter SENS_TOFMS_CFG (QGC: Sensors). That parameter is generated from
+# serial_config in src/drivers/distance_sensor/tof_sense_ms/module.yaml and
+# offers every port declared in default.px4board (GPS 1 / GPS 2 / TELEM 2 /
+# TELEM 3 / TELEM 4 / RC / UART 6).
+#
+# Do not start the driver here as well: a hard coded "tof_sense_ms start -d
+# /dev/ttySx" would either open the same UART twice or steal the bytes from
+# the instance rc.serial just started. For debugging, stop the auto started
+# instance first:
+#   tof_sense_ms stop
+#   tof_sense_ms start -d /dev/ttyS1 -b 921600 -R 25

@@ -1,0 +1,73 @@
+#!/bin/sh
+#
+# @name MoonPilot TOF DXJ
+#
+# @type Quadrotor x
+# @class Copter
+#
+# @maintainer juier
+#
+
+. ${R}etc/init.d/rc.mc_defaults
+
+# MoonPilot STM32H743VI flight controller with a Nooploop TOFSense-M / -MS
+# rangefinder. Firmware target: moonpilot_tof_default (boards/moonpilot/tof).
+#
+# Default rangefinder wiring: USART2 RX (PD6, connector U11 pin 6), which is
+# the GPS 2 logical port on this board (/dev/ttyS1). Any other port declared in
+# default.px4board can be selected in QGC with SENS_TOFMS_CFG.
+
+# ---------------------------------------------------------------------------
+# Quad X, PX4 motor numbering: M1..M4 on PWM outputs 1..4 (U17.1..U17.4)
+# ---------------------------------------------------------------------------
+param set-default CA_ROTOR_COUNT 4
+
+param set-default CA_ROTOR0_PX 1
+param set-default CA_ROTOR0_PY 1
+
+param set-default CA_ROTOR1_PX -1
+param set-default CA_ROTOR1_PY -1
+
+param set-default CA_ROTOR2_PX 1
+param set-default CA_ROTOR2_PY -1
+param set-default CA_ROTOR2_KM -0.05
+
+param set-default CA_ROTOR3_PX -1
+param set-default CA_ROTOR3_PY 1
+param set-default CA_ROTOR3_KM -0.05
+
+# PWM outputs 1..4 -> Motor 1..4 (101..104), outputs 5..8 stay disabled
+# (PWM_MAIN_FUNCx defaults to 0 = Disabled, so this mapping is required)
+param set-default PWM_MAIN_FUNC1 101
+param set-default PWM_MAIN_FUNC2 102
+param set-default PWM_MAIN_FUNC3 103
+param set-default PWM_MAIN_FUNC4 104
+
+# ---------------------------------------------------------------------------
+# Nooploop TOFSense-M / MS rangefinder
+#
+# SENS_TOFMS_CFG uses the standard PX4 logical port numbers:
+#   101 TELEM 1   102 TELEM 2   103 TELEM 3   104 TELEM/SERIAL 4
+#   201 GPS 1     202 GPS 2     300 RC        6   UART 6
+# The driver is started by the auto generated rc.serial script, so a reboot is
+# required after changing the port. 921600 8N1 is the sensor default; the
+# matching SER_<port>_BAUD must be set to the same value.
+# ---------------------------------------------------------------------------
+param set-default SENS_TOFMS_CFG 202
+param set-default SER_GPS2_BAUD 921600
+param set-default SENS_TOFMS_ROT 25
+param set-default SENS_TOFMS_AGG 0
+param set-default SENS_TOFMS_MIN 0.15
+param set-default SENS_TOFMS_MAX 4.0
+
+# ---------------------------------------------------------------------------
+# EKF2 height fusion
+#
+# 1 = continuously use the range finder as an additional height aiding source.
+# The downward facing sensor (SENS_TOFMS_ROT 25) is fused as height above
+# ground. EKF2_HGT_REF is left at the barometer default so that a rangefinder
+# dropout does not remove the height reference. For indoor flight without GPS
+# also set EKF2_HGT_REF 2 (range finder) so that height is referenced to the
+# ground below the vehicle.
+# ---------------------------------------------------------------------------
+param set-default EKF2_RNG_CTRL 1
