@@ -56,6 +56,7 @@
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <uORB/topics/distance_sensor.h>
+#include <uORB/topics/debug_vect.h>
 #include <uORB/topics/mavlink_log.h>
 #include <uORB/uORB.h>
 
@@ -119,6 +120,17 @@ private:
 	// Broadcast the driver state on the MAVLink links (QGC "Messages"), so a
 	// failure to open the port or a silent sensor is visible without a shell.
 	orb_advert_t _mavlink_log_pub{nullptr};
+
+	// Raw link counters, published as DEBUG_VECT ("tofms": x = bytes read,
+	// y = valid frames, z = last distance in metres) so the link can be
+	// inspected from QGC -> MAVLink Inspector without a shell.
+	uORB::Publication<debug_vect_s> _debug_pub{ORB_ID(debug_vect)};
+	uint32_t _bytes_rx{0};
+	hrt_abstime _last_debug{0};
+
+	// Black-box status file on the SD card ("/fs/microsd/tof<instance>.txt"),
+	// readable over MAVLink FTP even when the link carries no STATUSTEXT.
+	void write_status(const char *phase);
 
 	tof_sense_ms::Parser _parser;
 	tof_sense_ms::Frame _frame;

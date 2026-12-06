@@ -5,14 +5,25 @@
 #
 # The Nooploop TOFSense driver is started by the auto generated rc.serial
 # script from the standard serial configuration parameter SENS_TOFMS_CFG.
-# These defaults make the dedicated moonpilot_tof_default firmware useful
-# without first selecting an airframe; the 4002_moonpilot-tof-dxj airframe
-# sets the same values together with the EKF2 parameters.
 #
-#   SENS_TOFMS_CFG 202 = GPS 2 = USART2 = /dev/ttyS1 (RX PD6, U11 pin 6)
+#   SENS_TOFMS_CFG 201 = GPS 1 = USART3 = /dev/ttyS2 (RX PD9)
 #
-# The sensor default baudrate is 921600 8N1, so the matching SER_<port>_BAUD
-# has to be changed from its 57600 default as well.
+# GPS 1 is released because the rangefinder sits on the same UART.
 #
-param set-default SENS_TOFMS_CFG 202
-param set-default SER_GPS2_BAUD 921600
+param set-default SENS_TOFMS_CFG 201
+param set-default SER_GPS1_BAUD 921600
+param set-default GPS_1_CONFIG 0
+
+# >>> tof bring-up diagnostics >>>
+# Capture what the driver prints while starting on the SD card so it can be
+# read without a shell (/fs/microsd/tofdiag.txt).
+set DIAG /fs/microsd/tofdiag.txt
+echo "=== 1) fixed args ===" > $DIAG
+tof_sense_ms start -d /dev/ttyS2 -b 921600 -R 25 -a 0 -m 0.15 -M 4.0 >> $DIAG 2>&1
+echo "=== 2) stop, then param args like rc.serial ===" >> $DIAG
+tof_sense_ms stop >> $DIAG 2>&1
+tof_sense_ms start -d /dev/ttyS2 -b p:SER_GPS1_BAUD -R p:SENS_TOFMS_ROT -a p:SENS_TOFMS_AGG -m p:SENS_TOFMS_MIN -M p:SENS_TOFMS_MAX >> $DIAG 2>&1
+echo "=== 3) status ===" >> $DIAG
+tof_sense_ms status >> $DIAG 2>&1
+echo "=== 4) done ===" >> $DIAG
+# <<< tof bring-up diagnostics <<<

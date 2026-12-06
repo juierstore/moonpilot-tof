@@ -147,6 +147,26 @@ TOFSenseMS::~TOFSenseMS()
 	perf_free(_comms_errors);
 }
 
+void TOFSenseMS::write_status(const char *phase)
+{
+	char path[40];
+	snprintf(path, sizeof(path), "/fs/microsd/tof%u.txt", static_cast<unsigned>(_instance));
+
+	FILE *f = ::fopen(path, "w");
+
+	if (f == nullptr) {
+		return;
+	}
+
+	::fprintf(f, "phase=%s port=%s baud=%" PRIu32 " fd=%d errno=%d bytes=%" PRIu32
+		  " frames=%" PRIu32 " hdr_err=%" PRIu32 " crc_err=%" PRIu32
+		  " timeouts=%" PRIu32 " dist=%.3f\n",
+		  phase, _port, _baud, _fd, errno, _bytes_rx, _parser.frames(),
+		  _parser.header_errors() + _parser.length_errors(), _parser.checksum_errors(),
+		  _timeout_events, static_cast<double>(_last_distance));
+	::fclose(f);
+}
+
 int TOFSenseMS::configure_uart()
 {
 	termios uart_config {};
@@ -199,6 +219,7 @@ int TOFSenseMS::init()
 		PX4_ERR("instance %u: open %s failed (%d)", _instance, _port, errno);
 		mavlink_log_critical(&_mavlink_log_pub, "tof_sense_ms %u: open %s failed (%d)",
 				     static_cast<unsigned>(_instance), _port, errno);
+		write_status("open_failed");
 		return PX4_ERROR;
 	}
 
@@ -207,6 +228,7 @@ int TOFSenseMS::init()
 		_fd = -1;
 		mavlink_log_critical(&_mavlink_log_pub, "tof_sense_ms %u: %s not usable",
 				     static_cast<unsigned>(_instance), _port);
+		write_status("uart_config_failed");
 		return PX4_ERROR;
 	}
 
@@ -223,6 +245,8 @@ int TOFSenseMS::init()
 	_last_rate_frames = 0;
 
 	start();
+
+	write_status("started");
 
 	mavlink_log_info(&_mavlink_log_pub, "tof_sense_ms %u: %s @ %" PRIu32 " 8N1, rot %u",
 			 static_cast<unsigned>(_instance), _port, _baud, static_cast<unsigned>(_rotation));
@@ -259,11 +283,29 @@ void TOFSenseMS::Run()
 	int iterations{0};
 
 	while (iterations++ < 16 && (bytes_read = ::read(_fd, buffer, sizeof(buffer))) > 0) {
+		_bytes_rx += bytes_read;
+
 		for (int i = 0; i < bytes_read; i++) {
 			if (_parser.push(buffer[i], _frame)) {
 				handle_frame(hrt_absolute_time());
 			}
 		}
+	}
+
+	// 1 Hz link statistics on DEBUG_VECT
+	const hrt_abstime now = hrt_absolute_time();
+
+	if (now - _last_debug >= 1_s) {
+		_last_debug = now;
+		debug_vect_s dbg{};
+		strncpy(dbg.name, "tofms", sizeof(dbg.name) - 1);
+		dbg.x = static_cast<float>(_bytes_rx);
+		dbg.y = static_cast<float>(_parser.frames());
+		dbg.z = _last_distance;
+		dbg.timestamp = now;
+		_debug_pub.publish(dbg);
+
+		write_status("running");
 	}
 
 	if (bytes_read < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
