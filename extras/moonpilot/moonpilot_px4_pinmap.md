@@ -52,7 +52,7 @@
 | UART2_RX | PD6 | C6 | USART2_RX | U11.6 | /dev/ttyS1 | CONFIG_BOARD_SERIAL_* | 仅 RX 引出，可作 RX-only 设备 |
 | UART3_TX | PD8 | K9 | USART3_TX | 未引出 | /dev/ttyS2 | — | 建议改作 console（不对外） |
 | UART3_RX | PD9 | J9 | USART3_RX | 未引出 | /dev/ttyS2 | — | 同上 |
-| UART4_TX | PB9 | A4 | UART4_TX | U11.3 | /dev/ttyS3 | CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS3" | 建议 GPS1 |
+| UART4_TX | PB9 | A4 | UART4_TX | U11.3 | /dev/ttyS3 | CONFIG_BOARD_SERIAL_TEL2="/dev/ttyS3" | U11 六芯口 |
 | UART4_RX | PB8 | B4 | UART4_RX | U11.4 | /dev/ttyS3 | 同上 |  |
 | UART6_TX | PC6 | F10 | USART6_TX | U15.1 | /dev/ttyS4 | RC_SERIAL_PORT "/dev/ttyS4" | RC 口（也可反向输出） |
 | UART6_RX | PC7 | E10 | USART6_RX / TIM3_CH2 | U15.2 | /dev/ttyS4 | RC_SERIAL_PORT "/dev/ttyS4" | ⚠ 网表名 RX_PPM&&UART6_RX；PPM 会与 MOTOR1/2 抢 TIM3，用串口 RC |
@@ -212,10 +212,10 @@ constexpr timer_io_channels_t timer_io_channels[MAX_TIMER_IO_CHANNELS] = {
 
 | 外设 | 引脚 | NuttX 设备 | 建议 PX4 角色 | 板上连接 |
 |---|---|---|---|---|
-| USART1 | PA9 / PA10 | ttyS0 | console（调试） | U13.2 仅 TX → VTX 控制脚 |
-| USART2 | PD5 / PD6 | ttyS1 | TEL / 自定义 | U11.6 仅 RX |
-| USART3 | PD8 / PD9 | ttyS2 | 空闲 | 未引出 |
-| UART4 | PB9 / PB8 | ttyS3 | GPS1（推荐） | U11.3 / U11.4 |
+| USART1 | PA9 / PA10 | ttyS0 | console / TELEM 1（101） | U13.2 仅 TX → VTX 控制脚 |
+| USART2 | PD5 / PD6 | ttyS1 | GPS2（202）/ 自定义，RX-only | U11.6 仅 RX |
+| USART3 | PD8 / PD9 | ttyS2 | GPS1（201） | 未引出 |
+| UART4 | PB9 / PB8 | ttyS3 | TELEM 2（102） | U11.3 / U11.4 |
 | USART6 | PC6 / PC7 | ttyS4 | RC 输入（SBUS/CRSF/DSM） | U15.1 / U15.2 |
 | UART7 | PE8 / PE7 | ttyS5 | DShot 遥测 / TEL | U18.5 仅 RX |
 | UART8 | PE1 / PE0 | ttyS6 | DShot 遥测 / TEL | U17.5 仅 RX |
@@ -223,10 +223,14 @@ constexpr timer_io_channels_t timer_io_channels[MAX_TIMER_IO_CHANNELS] = {
 编号规则（`arch/arm/src/stm32h7/stm32_serial.c`）：**console UART 固定占用 `/dev/ttyS0` 并从后续编号里剔除**，其余按 UART 序号 1→8 递增，从 `ttyS1` 开始。上表是「USART1 作 console、7 个 UART 全使能」的结果（与 MatekH743 相同）。**换 console 会让整列编号平移**，第 9 节第 3 条给了改法。
 
 ```c
-// default.px4board
-CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS3"   // UART4 → U11 六芯口
-CONFIG_BOARD_SERIAL_TEL1="/dev/ttyS5"   // UART7 RX → ESC2 遥测
-CONFIG_BOARD_SERIAL_TEL2="/dev/ttyS6"   // UART8 RX → ESC1 遥测
+// default.px4board  （与外设表一致，7 个 UART 全部打标签）
+CONFIG_BOARD_SERIAL_TEL1="/dev/ttyS0"   // USART1 → console（TX 接 VTX 控制脚）
+CONFIG_BOARD_SERIAL_GPS2="/dev/ttyS1"   // USART2 → U11.6 仅 RX，TOFSense 默认口
+CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS2"   // USART3 → 未引出
+CONFIG_BOARD_SERIAL_TEL2="/dev/ttyS3"   // UART4 → U11.3/U11.4
+CONFIG_BOARD_SERIAL_RC="/dev/ttyS4"     // USART6 → U15 接收机口
+CONFIG_BOARD_SERIAL_TEL3="/dev/ttyS5"   // UART7 RX → ESC2 遥测
+CONFIG_BOARD_SERIAL_TEL4="/dev/ttyS6"   // UART8 RX → ESC1 遥测
 // src/board_config.h
 #define RC_SERIAL_PORT          "/dev/ttyS4"   // USART6 → U15 接收机口
 #define BOARD_SUPPORTS_RC_SERIAL_PORT_OUTPUT

@@ -26,7 +26,7 @@ python3 tools/apply_to_px4.py \
 
 | UART | 设备节点 | 功能 | 逻辑串口 | SENS_TOFMS_CFG |
 |---|---|---|---|---|
-| USART1 | `/dev/ttyS0` | TEL1 + nsh console + bootloader | *保留，不参与 serial_config* | — |
+| USART1 | `/dev/ttyS0` | TEL1 + nsh console + bootloader（TX 接 VTX 控制脚） | TELEM 1 | 101 |
 | USART2 | `/dev/ttyS1` | GPS2（PD5/PD6，U11.6） | GPS 2 | 202 |
 | USART3 | `/dev/ttyS2` | GPS1（PD8/PD9） | GPS 1 | 201 |
 | UART4 | `/dev/ttyS3` | TEL2（PB9/PB8，U11.3/4） | TELEM 2 | 102 |

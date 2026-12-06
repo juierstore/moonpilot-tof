@@ -21,7 +21,7 @@ QGC 选逻辑串口 (SENS_TOFMS_CFG) → 重启 → rc.serial 自动拉起驱动
 | 协议解析层 | 纯 C++，无 PX4 依赖，可在 PC 上独立编译 |
 | PC 端单元测试 | **77 checks, 0 failures**（含厂商 400 字节参考帧、单点帧、4×4/8×8、残帧重同步、校验和错误、缓冲越界） |
 | 飞控固件编译 | `moonpilot_tof_default`（PX4 **v1.17.0**）与 `corvon_743v2_default` 编译通过 |
-| QGC 串口选择 | 标准 `SENS_TOFMS_CFG` 下拉框，**6 个物理串口全可选**（GPS 1/2、TELEM 2/3/4、RC） |
+| QGC 串口选择 | 标准 `SENS_TOFMS_CFG` 下拉框，**7 个串口全可选**（TELEM 1/2/3/4、GPS 1/2、RC） |
 | 机型 | `4002_moonpilot-tof-dxj`（QGC 机型列表 "MoonPilot TOF DXJ"） |
 | 多实例 | 2 路（`SENS_TOFMS_CFG` / `SENS_TOFMS_CFG2`），状态/统计/参数隔离 |
 | SITL 运行验证 | 双实例 1.234 m / 3.000 m 同时发布，`orientation` 25 / 0，10 Hz、0 错误；无效区、校验和错误、超时计数均验证通过，详见 [SITL_TESTS.md](docs/SITL_TESTS.md) |
@@ -48,7 +48,7 @@ UART2 / UART4"的真正原因：
 
 | 问题 | 修复 |
 |---|---|
-| `default.px4board` 只有 `CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS3"`，但按外设表 `ttyS3` 是 UART4/TEL2，GPS1 应该是 `ttyS2` | 按 `大小姐px4固件外设表.docx` 声明 6 路：GPS2=`ttyS1`、GPS1=`ttyS2`、TEL2=`ttyS3`、TEL3=`ttyS5`、TEL4=`ttyS6`、RC=`ttyS4`（USART1 是 nsh console，故意不打标签） |
+| `default.px4board` 只有 `CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS3"`，但按外设表 `ttyS3` 是 UART4/TEL2，GPS1 应该是 `ttyS2` | 按 `大小姐px4固件外设表.docx` 声明 7 路：TEL1=`ttyS0`、GPS2=`ttyS1`、GPS1=`ttyS2`、TEL2=`ttyS3`、TEL3=`ttyS5`、TEL4=`ttyS6`、RC=`ttyS4` |
 | `rc.board_sensors` 里 `if param compare TOFMS_CFG 1/2` 硬编码 `/dev/ttyS1`、`/dev/ttyS3`，而新驱动已经没有 `TOFMS_CFG` 参数 | 删除该分支，驱动统一由 `rc.serial` 按 `SENS_TOFMS_CFG` 启动，避免同一 UART 被打开两次 |
 | 没有机型，TOF 参数只能手填 | 新增 `4002_moonpilot-tof-dxj`：四轴 X + `SENS_TOFMS_CFG=202` + `SER_GPS2_BAUD=921600` + `EKF2_RNG_CTRL=1` |
 | 整板文件只放在 `extras/`，要靠手工拷贝 | 移到 `boards/moonpilot/tof/`，`tools/apply_to_px4.py --board moonpilot/tof` 一键安装 |

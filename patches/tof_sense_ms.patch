@@ -100,16 +100,16 @@ index 0000000000..19b6e662be
 +CONFIG_BOARD_ROMFSROOT=""
 diff --git a/boards/moonpilot/tof/default.px4board b/boards/moonpilot/tof/default.px4board
 new file mode 100644
-index 0000000000..13709529b4
+index 0000000000..b676a38306
 --- /dev/null
 +++ b/boards/moonpilot/tof/default.px4board
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,92 @@
 +CONFIG_BOARD_TOOLCHAIN="arm-none-eabi"
 +CONFIG_BOARD_ARCHITECTURE="cortex-m7"
 +# Serial ports of the MoonPilot H743VI board, taken from the vendor
 +# peripheral table (大小姐px4固件外设表.docx):
 +#
-+#   USART1 /dev/ttyS0  TEL1 + nsh console + bootloader  (reserved, no tag)
++#   USART1 /dev/ttyS0  TEL1 + nsh console + bootloader
 +#   USART2 /dev/ttyS1  GPS2      PD5 (TX) / PD6 (RX)
 +#   USART3 /dev/ttyS2  GPS1      PD8 (TX) / PD9 (RX)
 +#   UART4  /dev/ttyS3  TEL2      PB9 (TX) / PB8 (RX)
@@ -120,7 +120,12 @@ index 0000000000..13709529b4
 +# Every tag listed here is turned into a logical serial port by
 +# Tools/serial/generate_config.py: it shows up in the QGC serial configuration
 +# dropdowns (SENS_TOFMS_CFG, MAV_x_CONFIG, ...) and generates SER_<TAG>_BAUD.
-+# USART1 is intentionally left untagged because it is the nsh console.
++#
++# USART1 shares its connector with the nsh console and the bootloader, exactly
++# like the vendor board definition. It is declared as TELEM 1 so that the
++# MAV_0_CONFIG=101 default (and an existing TELEM 1 telemetry link) keeps
++# working; note that a MAVLink instance on TELEM 1 competes with the console.
++CONFIG_BOARD_SERIAL_TEL1="/dev/ttyS0"
 +CONFIG_BOARD_SERIAL_GPS2="/dev/ttyS1"
 +CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS2"
 +CONFIG_BOARD_SERIAL_TEL2="/dev/ttyS3"
@@ -135,6 +140,8 @@ index 0000000000..13709529b4
 +CONFIG_DRIVERS_GPS=y
 +CONFIG_DRIVERS_IMU_INVENSENSE_ICM42688P=y
 +CONFIG_DRIVERS_MAGNETOMETER_ISENTEK_IST8310=y
++CONFIG_DRIVERS_OSD_ATXXXX=y
++CONFIG_DRIVERS_OSD_MSP_OSD=y
 +CONFIG_COMMON_MAGNETOMETER=y
 +CONFIG_DRIVERS_PWM_OUT=y
 +CONFIG_DRIVERS_RC_INPUT=y
